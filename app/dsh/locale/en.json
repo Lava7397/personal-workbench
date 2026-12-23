@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Workbench",
+    "description": "Serves the local workbench at /workbench and adds a Workbench entry to the standard sidebar panel list. The full capture UI, drag-and-drop attachments, search, reader, and JSON API are preserved; data stays in the vault's Markdown files. The panel entry sits in the standard sidebar panel list and opens /workbench/ in the main area; switch back to the conversation from the same list. Requires the vault's app files; installed from <vault>/app/dsh."
+  }
+}

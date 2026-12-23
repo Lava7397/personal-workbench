@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="./">
+<title>个人工作台</title>
+<meta name="description" content="个人工作台：随手记下，收进卡片。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="masthead">
+  <a class="brand" href="#/capture" aria-label="回到录入">
+    <span class="seal" aria-hidden="true">记</span>
+    <span class="brand-text">
+      <strong>个人工作台</strong>
+      <em>PERSONAL WORKBENCH</em>
+    </span>
+  </a>
+  <div class="masthead-mid" aria-hidden="true">
+    <span id="clock" class="clock">--:--</span>
+    <span id="todayLabel" class="today-label">—</span>
+  </div>
+  <div class="masthead-actions">
+    <button id="closeEmbedded" class="ghost-btn back-dsh" type="button" hidden>关闭工作台</button>
+    <a id="backToDsh" class="ghost-btn back-dsh" href="#" hidden>← 返回 DSH</a>
+    <button id="searchBtn" class="ghost-btn" type="button" aria-label="检索">
+      <span>检索</span><kbd>⌘K</kbd>
+    </button>
+    <button id="refreshBtn" class="icon-btn" type="button" title="刷新数据" aria-label="刷新数据">↻</button>
+    <button id="themeBtn" class="icon-btn" type="button" title="切换日间 / 夜间" aria-label="切换日间或夜间">◐</button>
+    <span id="apiDot" class="api-dot" title="本地服务状态"><i></i>本地</span>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="rail" aria-label="主导航">
+    <a href="#/capture" data-view="capture" class="rail-link is-active"><b>01</b><span>录入</span></a>
+    <a href="#/inbox" data-view="inbox" class="rail-link"><b>02</b><span>收件箱</span></a>
+    <a href="#/cards" data-view="cards" class="rail-link"><b>03</b><span>卡片</span></a>
+    <div class="rail-foot">
+      <div><b id="statCards">0</b><small>卡片</small></div>
+      <div><b id="statToday">0</b><small>今日</small></div>
+    </div>
+  </nav>
+
+  <main class="stage">
+    <section id="view-capture" class="view">
+      <div class="view-head">
+        <p class="eyebrow"><span>01</span> / CAPTURE</p>
+        <h1><span id="captureTitle" class="view-title" role="button" tabindex="0" title="点击修改名称">个人工作台</span></h1>
+      </div>
+
+      <form id="composer" class="composer" autocomplete="off">
+        <div class="kind-row" role="tablist" aria-label="记录类型">
+          <button type="button" class="kind is-active" data-kind="inbox" role="tab" aria-selected="true">收件箱</button>
+          <button type="button" class="kind" data-kind="card" role="tab" aria-selected="false">卡片</button>
+        </div>
+
+        <label class="sr-only" for="text">要记下的内容</label>
+        <textarea id="text" rows="3"></textarea>
+
+        <div id="fields" class="fields">
+          <label class="field field-title">
+            <span>标题</span>
+            <input id="title" type="text" placeholder="选填" maxlength="120">
+          </label>
+          <div class="field field-tags tag-field">
+            <span>标签 <em>可多选</em></span>
+            <div class="tag-picker">
+              <div class="tag-row">
+                <span class="tag-row-label">已选</span>
+                <div id="tagSelected" class="tag-selected"></div>
+              </div>
+              <div class="tag-row">
+                <span class="tag-row-label">可选</span>
+                <div id="tagPool" class="tag-pool"></div>
+              </div>
+              <div class="tag-new">
+                <span class="tag-plus" aria-hidden="true">＋</span>
+                <input id="tagInput" type="text" placeholder="输入新标签，回车添加" maxlength="40">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="attachments" class="attachments" hidden></div>
+
+        <div id="promoteNote" class="promote-note" hidden>
+          <span>升卡自收件箱：<b id="promoteLabel"></b> · 创建卡片后，原条目移出收件箱</span>
+          <button type="button" id="promoteCancel" class="tool-btn">保留原条目</button>
+        </div>
+        <div id="editNote" class="promote-note" hidden>
+          <span>正在编辑收件箱条目：<b id="editLabel"></b></span>
+          <button type="button" id="editCancel" class="tool-btn">取消编辑</button>
+        </div>
+
+        <div class="composer-foot">
+          <div class="hints">
+            <span class="hint"><kbd>⌘</kbd><kbd>↵</kbd> 收录</span>
+            <button type="button" id="pickBtn" class="hint hint-btn">拖入图片 / PDF / CSV<span class="hint-dot">＋</span></button>
+            <span class="hint hint-soft">也可直接粘贴截图</span>
+          </div>
+          <button type="submit" id="captureBtn" class="stamp-btn">收录<span aria-hidden="true">↵</span></button>
+        </div>
+        <input id="fileInput" type="file" multiple hidden>
+      </form>
+
+      <div class="below">
+        <section class="recent">
+          <div class="sec-head"><h2>最近卡片</h2><a href="#/cards">全部 →</a></div>
+          <div id="recentCards" class="recent-grid"></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-inbox" class="view" hidden>
+      <div class="view-head">
+        <p class="eyebrow"><span>02</span> / INBOX</p>
+        <h1><span id="inboxTitle" class="view-title" role="button" tabindex="0" title="点击修改名称">收件箱</span></h1>
+      </div>
+      <div id="inboxList" class="inbox-list"></div>
+    </section>
+
+    <section id="view-cards" class="view" hidden>
+      <div class="view-head">
+        <p class="eyebrow"><span>03</span> / CARDS</p>
+        <h1><span id="cardsTitle" class="view-title" role="button" tabindex="0" title="点击修改名称">卡片</span></h1>
+      </div>
+      <div id="cardsGrid" class="cards-grid"></div>
+    </section>
+  </main>
+</div>
+
+<div id="dropOverlay" class="drop-overlay" hidden>
+  <div class="drop-frame">
+    <span class="drop-mark">⤓</span>
+    <p>放进来</p>
+    <small>图片、PDF、CSV、Markdown —— 都会收进附件，并挂在条目上。</small>
+  </div>
+</div>
+
+<div id="reader" class="reader" aria-hidden="true">
+  <div class="reader-scrim" data-close-reader></div>
+  <article class="reader-panel">
+    <header class="reader-head">
+      <div class="reader-type" id="readerType">—</div>
+      <div class="reader-actions">
+        <button type="button" class="ghost-btn" id="readerEdit">编辑</button>
+        <button type="button" class="ghost-btn reader-delete" id="readerDelete">删除</button>
+        <button type="button" class="ghost-btn" id="readerReveal">定位文件</button>
+        <button type="button" class="icon-btn" data-close-reader aria-label="关闭">✕</button>
+      </div>
+    </header>
+    <h1 id="readerTitle" class="reader-title"></h1>
+    <div id="readerMeta" class="reader-meta"></div>
+    <div id="readerTags" class="reader-tags"></div>
+    <div id="readerBody" class="markdown"></div>
+    <div id="readerAttachments" class="reader-attachments"></div>
+
+    <section id="readerEditor" class="reader-editor" hidden>
+      <div class="editor-toolbar" role="toolbar" aria-label="格式">
+        <button type="button" data-cmd="bold" title="粗体">B</button>
+        <button type="button" data-cmd="italic" title="斜体">I</button>
+        <button type="button" data-cmd="h2" title="标题">H</button>
+        <button type="button" data-cmd="ul" title="列表">•</button>
+        <button type="button" data-cmd="quote" title="引用">❝</button>
+        <button type="button" data-cmd="code" title="代码">&lt;/&gt;</button>
+        <button type="button" data-cmd="link" title="链接">↗</button>
+      </div>
+      <label class="editor-field">标题
+        <input id="editorTitle" type="text" maxlength="120" placeholder="选填">
+      </label>
+      <div id="editorContent" class="markdown editor-content" contenteditable="true" spellcheck="false" data-placeholder="内容（必填）"></div>
+      <label class="editor-field editor-tags-field">标签 <em>可多选</em>
+        <div class="tag-picker">
+          <div class="tag-row">
+            <span class="tag-row-label">已选</span>
+            <div id="editorTagSelected" class="tag-selected"></div>
+          </div>
+          <div class="tag-row">
+            <span class="tag-row-label">可选</span>
+            <div id="editorTagPool" class="tag-pool"></div>
+          </div>
+          <div class="tag-new">
+            <span class="tag-plus" aria-hidden="true">＋</span>
+            <input id="editorTagInput" type="text" placeholder="输入新标签，回车添加" maxlength="40">
+          </div>
+        </div>
+      </label>
+      <div class="editor-att-head">
+        <span>附件</span>
+        <button type="button" id="editorAddFile">添加</button>
+      </div>
+      <div id="editorAttachments" class="attachments"></div>
+      <div class="editor-actions">
+        <button type="button" class="stamp-btn" id="editorSave">保存<span>⌘↵</span></button>
+        <button type="button" class="ghost-btn" id="editorCancel">取消</button>
+      </div>
+      <input id="editorFileInput" type="file" multiple hidden>
+    </section>
+  </article>
+</div>
+
+<div id="searchModal" class="search-modal" hidden>
+  <div class="search-scrim" data-close-search></div>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="检索">
+    <div class="search-box">
+      <span class="search-glyph" aria-hidden="true">⌕</span>
+      <input id="searchInput" type="search" placeholder="搜卡片、收件箱、标签……" autocomplete="off">
+      <kbd>ESC</kbd>
+    </div>
+    <div id="searchResults" class="search-results">
+      <p class="search-idle">输入关键词。卡片按标题与正文匹配，收件箱按原文匹配。</p>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

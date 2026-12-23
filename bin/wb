@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""wb —— 个人工作台命令行。
+
+用法：
+  wb capture "文本"            追加到今天的收件箱
+  wb new idea "标题"           新建想法卡（也有 concept / strategy / review / process）
+  wb list [--type T] [--status S]
+  wb find 关键词
+  wb open 关键词
+  wb touch 文件
+  wb gui                      启动图形录入台（默认 http://127.0.0.1:62680）
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+INBOX = ROOT / "00-收件箱"
+TEMPLATES = ROOT / "90-模板"
+SKIP_PARTS = {".git", "90-模板", "99-归档", ".obsidian", ".trash", "app", "95-附件"}
+
+KINDS = {
+    "idea": {"dir": "10-想法", "template": "想法卡.md", "dated": True},
+    "concept": {"dir": "20-知识", "template": "知识卡.md", "dated": False},
+    "strategy": {"dir": "30-方案", "template": "方案卡.md", "dated": False},
+    "review": {"dir": "40-复盘", "template": "复盘卡.md", "dated": True},
+    "process": {"dir": "50-流程", "template": "流程卡.md", "dated": False},
+}
+
+ILLEGAL = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def die(msg: str) -> None:
+    print(msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def safe_name(title: str) -> str:
+    name = ILLEGAL.sub(" ", title)
+    name = re.sub(r"\s+", " ", name).strip(" .")
+    return name[:80] or "未命名"
+
+
+def read_meta(path: Path) -> dict[str, str]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    if not text.startswith("---"):
+        return {}
+    end = text.find("\n---", 3)
+    if end == -1:
+        return {}
+    meta: dict[str, str] = {}
+    for line in text[3:end].splitlines():
+        if not line.strip() or line.startswith((" ", "\t", "#")) or ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        meta[key.strip()] = value.strip()
+    return meta
+
+
+def iter_notes():
+    for path in sorted(ROOT.rglob("*.md")):
+        rel = path.relative_to(ROOT)
+        if any(part in SKIP_PARTS for part in rel.parts):
+            continue
+        if rel.parts[0] in {"00-收件箱"}:
+            continue
+        if rel.parent == Path(".") and path.name in {"README.md", "AGENTS.md"}:
+            continue
+        yield path
+
+
+def edit(path: Path) -> None:
+    editor = os.environ.get("EDITOR") or os.environ.get("VISUAL")
+    if editor:
+        subprocess.call(shlex.split(editor) + [str(path)])
+    elif shutil.which("code"):
+        subprocess.call(["code", str(path)])
+    elif sys.platform == "darwin":
+        subprocess.call(["open", str(path)])
+    else:
+        print(path)
+
+
+def cmd_capture(args: argparse.Namespace) -> None:
+    text = " ".join(args.text).strip()
+    if not text and not sys.stdin.isatty():
+        text = sys.stdin.read().strip()
+    if not text:
+        die('用法：wb capture "要记的内容"')
+
+    now = dt.datetime.now()
+    INBOX.mkdir(parents=True, exist_ok=True)
+    path = INBOX / f"{now:%Y-%m-%d}.md"
+    if not path.exists():
+        path.write_text(f"# {now:%Y-%m-%d}\n\n", encoding="utf-8")
+    # 多行内容的续行要缩进两格，否则工作台只认第一行（与 app/vault.js appendInbox 一致）
+    body = "\n  ".join(text.splitlines())
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(f"- {now:%H:%M} {body}\n")
+    print(f"→ {path.relative_to(ROOT)}")
+
+
+def cmd_new(args: argparse.Namespace) -> None:
+    kind = KINDS[args.kind]
+    title = safe_name(args.title)
+    if kind["dated"]:
+        title = re.sub(r"^\d{4}-\d{2}-\d{2}\s*", "", title).strip() or title
+    base = ROOT / kind["dir"]
+    if args.in_dir:
+        base = base / args.in_dir
+        if not base.is_dir():
+            die(f"分类不存在：{base.relative_to(ROOT)}")
+
+    base.mkdir(parents=True, exist_ok=True)
+    now = dt.datetime.now()
+    stem = f"{now:%Y-%m-%d} {title}" if kind["dated"] else title
+    path = base / f"{stem}.md"
+    n = 2
+    while path.exists():
+        path = base / f"{stem} {n}.md"
+        n += 1
+
+    tpl_path = TEMPLATES / kind["template"]
+    if not tpl_path.exists():
+        die(f"模板缺失：{tpl_path.relative_to(ROOT)}")
+    body = (
+        tpl_path.read_text(encoding="utf-8")
+        .replace("{{title}}", title)
+        .replace("{{date}}", f"{now:%Y-%m-%d}")
+        .replace("{{time}}", f"{now:%H:%M}")
+    )
+    path.write_text(body, encoding="utf-8")
+    print(f"→ {path.relative_to(ROOT)}")
+    if not args.no_open and sys.stdout.isatty():
+        edit(path)
+
+
+def cmd_list(args: argparse.Namespace) -> None:
+    rows = []
+    for path in iter_notes():
+        meta = read_meta(path)
+        if not meta.get("type") and not meta.get("id"):
+            continue
+        typ = meta.get("type") or "卡片"
+        status = meta.get("status") or ("卡片" if meta.get("id") else "未标状态")
+        if args.type and typ != args.type:
+            continue
+        if args.status and status != args.status:
+            continue
+        rows.append(
+            (
+                status,
+                typ,
+                path.stem,
+                meta.get("updated", meta.get("id", "")),
+                str(path.relative_to(ROOT)),
+            )
+        )
+
+    if not rows:
+        print("（没有匹配的卡片）")
+        return
+
+    rows.sort(key=lambda r: (r[0], r[4]))
+    for status, typ, stem, updated, rel in rows:
+        suffix = f", {updated}" if updated else ""
+        print(f"[{status}] {stem}  ({typ}{suffix})")
+        print(f"    {rel}")
+    print(f"\n共 {len(rows)} 张")
+
+
+def cmd_find(args: argparse.Namespace) -> None:
+    pattern = " ".join(args.keyword).strip()
+    if not pattern:
+        die("用法：wb find 关键词")
+    rg = shutil.which("rg")
+    if rg:
+        cmd = [
+            rg,
+            "--smart-case",
+            "--line-number",
+            "--no-heading",
+            "--color",
+            "never",
+            "-g",
+            "*.md",
+            "-g",
+            "!90-模板/**",
+            "-g",
+            "!app/**",
+            "-g",
+            "!95-附件/**",
+            "-g",
+            "!README.md",
+            "-g",
+            "!AGENTS.md",
+            pattern,
+            str(ROOT),
+        ]
+        sys.exit(subprocess.call(cmd))
+    for path in iter_notes():
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if pattern.lower() in line.lower():
+                print(f"{path.relative_to(ROOT)}:{i}: {line}")
+
+
+def cmd_open(args: argparse.Namespace) -> None:
+    keyword = " ".join(args.keyword).strip()
+    hits = [p for p in iter_notes() if keyword.lower() in p.stem.lower()]
+    if not hits:
+        die(f"没找到包含「{keyword}」的卡片")
+    hits.sort(key=lambda p: p.stat().st_mtime)
+    if len(hits) > 1:
+        print(f"匹配到 {len(hits)} 张，打开最近修改的：")
+        for p in hits:
+            print(f"  {p.relative_to(ROOT)}")
+    edit(hits[-1])
+
+
+def cmd_gui(args: argparse.Namespace) -> None:
+    node = shutil.which("node") or shutil.which("nodejs")
+    if not node:
+        die("找不到 node。装一个 Node.js 20+，或用 `wb capture` / 直接跟我说。")
+    script = ROOT / "app" / "server.js"
+    if not script.exists():
+        die(f"图形界面不存在：{script}")
+    cmd = [node, str(script), "--port", str(args.port)]
+    if args.host:
+        cmd += ["--host", args.host]
+    if not args.no_open:
+        cmd.append("--open")
+    os.execv(node, cmd)
+
+
+def cmd_touch(args: argparse.Namespace) -> None:
+    path = Path(args.path)
+    if not path.is_absolute():
+        path = (Path.cwd() / path).resolve()
+    if not path.exists():
+        path = (ROOT / args.path).resolve()
+    if not path.exists():
+        die(f"文件不存在：{args.path}")
+    text = path.read_text(encoding="utf-8")
+    new_text, count = re.subn(
+        r"(?m)^updated:.*$", f"updated: {dt.date.today()}", text, count=1
+    )
+    if not count:
+        die("没找到 updated 字段")
+    path.write_text(new_text, encoding="utf-8")
+    print(f"updated → {dt.date.today()}  {path}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="wb", description="个人工作台", add_help=True
+    )
+    sub = parser.add_subparsers(dest="cmd")
+
+    p = sub.add_parser("capture", help="追加到今天的收件箱")
+    p.add_argument("text", nargs="*")
+    p.set_defaults(func=cmd_capture)
+
+    p = sub.add_parser("new", help="新建卡片")
+    p.add_argument("kind", choices=list(KINDS))
+    p.add_argument("title")
+    p.add_argument("--in", dest="in_dir", help="知识卡的分类子目录，如 概念")
+    p.add_argument("--no-open", action="store_true", help="建完不打开")
+    p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser("list", help="列出卡片")
+    p.add_argument("--type")
+    p.add_argument("--status")
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("find", help="全文搜索")
+    p.add_argument("keyword", nargs="*")
+    p.set_defaults(func=cmd_find)
+
+    p = sub.add_parser("open", help="按标题打开卡片")
+    p.add_argument("keyword", nargs="*")
+    p.set_defaults(func=cmd_open)
+
+    p = sub.add_parser("touch", help="更新卡片的 updated 日期")
+    p.add_argument("path")
+    p.set_defaults(func=cmd_touch)
+
+    p = sub.add_parser("gui", help="启动图形录入台")
+    p.add_argument("--port", type=int, default=int(os.environ.get("WB_PORT", "62680")))
+    p.add_argument("--host", default=os.environ.get("WB_HOST", "127.0.0.1"),
+                   help="默认只监听本机；局域网访问用 0.0.0.0，并设置 WB_TOKEN")
+    p.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
+    p.set_defaults(func=cmd_gui)
+
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    if not args.cmd:
+        parser.print_help()
+        print(
+            "\n常用：\n"
+            '  wb capture "一句话"\n'
+            '  wb new idea "标题"\n'
+            "  wb list\n"
+        )
+        return
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "工作台",
+    "description": "把本地工作台挂到 DSH 的 /workbench，并在左侧标准面板列表加入「工作台」入口。完整保留录入界面、拖拽附件、检索、阅读和 JSON API，数据仍写在工作台的 Markdown 里。入口在左侧标准面板列表里，点击后在主区域打开 /workbench/；从同一个列表切回对话。依赖工作台的 app 文件；从 <vault>/app/dsh 安装。"
+  }
+}
