@@ -4,15 +4,62 @@
 
 *A local-first personal workbench: capture notes into an inbox and turn them into cards, stored as plain Markdown files. No database, no build step, no third-party dependencies. The interface is in Chinese.*
 
-## 功能
+![卡片总览](docs/images/cards.jpg)
 
-- **快速录入**：打字后按 `⌘↵` 保存；支持拖入图片、PDF、CSV、Markdown，或直接粘贴截图
-- **收件箱 → 卡片**：先记下来，之后用「升卡」整理成卡片
-- **富文本编辑**：在阅读页直接改，保存为 Markdown
-- **标签与检索**：点选标签，`⌘K` 搜索卡片和收件箱
-- **日间 / 夜间主题**，页头名称可自定义
-- **本地 HTTP API**，方便脚本和其他程序写入
-- **可选的 DSH（DeepSeek Harness）插件**：侧栏入口和 `workbench_capture` 工具
+<sub>本页截图里的内容都是虚构的演示数据。</sub>
+
+## 功能特色
+
+### 想到就记，不用先分类
+
+打开就是输入框，写完按 `⌘↵` 保存。只有内容必填，标题、标签、附件都可以空着。标签会从已有内容里自动汇总，点一下就选上；图片、PDF、CSV 可以直接拖进来，截图可以直接粘贴。
+
+![录入页：填写内容、标题并点选标签](docs/images/capture.jpg)
+
+### 先进收件箱，值得留的再升卡
+
+零碎的想法先放收件箱，按日期排好。回头整理时点「升卡」，补上标题和标签再保存，就成了一张正式卡片；原条目会自动移出收件箱，不会两边重复。
+
+![收件箱：按日期分组，每条都可以编辑、升卡或删除](docs/images/inbox.jpg)
+
+### 读和改在同一个地方
+
+点开卡片就能阅读，点「编辑」原地修改。编辑器是所见即所得的，不需要懂 Markdown；保存下来的仍是干净的 Markdown 文件。
+
+| 阅读 | 编辑 |
+|:---:|:---:|
+| ![阅读卡片](docs/images/reader.jpg) | ![编辑卡片](docs/images/editor.jpg) |
+
+### 一个快捷键找到所有内容
+
+按 `⌘K` 同时搜索卡片和收件箱，标题、正文、标签都能匹配。
+
+![检索：同时列出匹配的卡片和收件箱条目](docs/images/search.jpg)
+
+### 日间和夜间两套主题
+
+默认是纸面风格，点右上角切换到夜间。三个页面的大标题也可以点一下改成自己喜欢的名字。
+
+![夜间主题](docs/images/night.jpg)
+
+### 数据是你自己的文件
+
+- **纯 Markdown**：每张卡片就是一个以标题命名的 `.md` 文件，可以用任何编辑器打开，也方便备份和迁移
+- **只在本机**：没有账号，没有云端，服务默认只监听 `127.0.0.1`
+- **零依赖**：不需要 `npm install`，也没有构建步骤
+
+### 方便接入其他工具
+
+- **本地 HTTP API**：脚本和其他程序可以直接写入
+
+  ```bash
+  curl -s http://127.0.0.1:62680/api/inbox \
+    -H 'Content-Type: application/json' \
+    -d '{"content":"阳台的薄荷该换盆了","tags":["生活"]}'
+  ```
+
+- **命令行**：`wb capture "一句话"` 随手记一条
+- **可选的 DSH（DeepSeek Harness）插件**：在侧栏打开工作台，也可以让 AI 助手通过 `workbench_capture` 工具帮你记
 
 ## 快速开始
 
